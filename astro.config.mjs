@@ -1,2 +1,4 @@
 import { defineConfig } from 'astro/config';
-export default defineConfig({ vite: { build: { chunkSizeWarningLimit: 800 } } });
+export default defineConfig({
+  site: 'https://www.avatar.nmchv.ru',
+});
