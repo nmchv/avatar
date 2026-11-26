@@ -7,7 +7,8 @@ npm install
 npm run dev        # http://localhost:4321
 npm run build      # статическая сборка в dist/
 npm run check      # проверка типов
-npm run models     # перегенерировать GLB-заглушки (scripts/generate-models.mjs)
+npm run models     # перегенерировать GLB (scripts/generate-models.mjs)
+npm run models:verify  # контракт узлов, бюджеты треугольников, посадка тела под одеждой
 ```
 
 ## Структура
@@ -65,4 +66,7 @@ avatar.setRenderMode('static'); // 3D → картинка; avatar.destroy() о�
 Режим «Авто / 3D / Картинка» сохраняется в `localStorage["nmchv.avatar.render"]`; при включённом Save-Data авто-режим = картинка.
 
 ## Модели
-Текущие GLB — процедурные заглушки с финальным контрактом. Требования к моделям из Blender — в `MODEL_REQUIREMENTS.md`.
+Текущие GLB генерируются кодом (`scripts/generate-models.mjs`, детали — `scripts/models/*`, инструменты — `scripts/lib/kit.mjs`)
+и построены из гладких поверхностей: скульптурная голова с рельефом лица (нос, скулы, подбородок, брови, губы), веки и ресницы,
+радужка из слоёв с куполом роговицы, уши с завитком и мочкой, руки с пальцами, ноги со ступнями, волосы из прядей.
+Контракт слотов и габариты тела не менялись — одежда садится без правок. Требования к моделям из Blender — в `MODEL_REQUIREMENTS.md`.
