@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ASSETS, findOption, type Category, type PartCategory } from '../config/avatar-assets';
 import { DEFAULT_CONFIG, normalizeConfig, type AvatarConfig } from '../config/avatar-defaults';
@@ -87,7 +88,7 @@ export class CharacterBuilder {
     for (const c of PART_CATEGORIES) this.detach(c);
     if (this.baseScene) this.root.remove(this.baseScene);
     this.nodeCache.clear();
-    this.baseScene = scene.clone(true);
+    this.baseScene = cloneRig(scene) as THREE.Group; // тело со скелетом: обычный clone() не перепривязывает кости
     this.applySkin(this.baseScene);
     this.root.add(this.baseScene);
     this.baseScene.traverse((o) => { o.userData.rest = { rot: o.rotation.clone(), pos: o.position.clone(), scale: o.scale.clone() }; });
@@ -114,8 +115,9 @@ export class CharacterBuilder {
     if (this.tokens.get(category) !== token || !this.baseScene) return; // пришёл более новый запрос
 
     this.detach(category);
-    const clone = scene.clone(true);
+    const clone = cloneRig(scene) as THREE.Group;
     this.applySkin(clone);
+    this.bindToBody(clone);
     const objects: THREE.Object3D[] = [];
     const slot = this.getNode(def.slot);
     if (!slot) throw new Error(`В базовой модели нет слота «${def.slot}»`);
@@ -134,6 +136,27 @@ export class CharacterBuilder {
     this.config[category] = id;
   }
 
+  /**
+   * Детали со скелетом (одежда) перепривязываются к костям тела по именам,
+   * поэтому двигаются и дышат вместе с ним. Собственные кости детали после этого удаляются.
+   */
+  private bindToBody(part: THREE.Object3D): void {
+    const meshes: THREE.SkinnedMesh[] = [];
+    part.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh); });
+    const unused = new Set<THREE.Bone>();
+    for (const mesh of meshes) {
+      const bones = mesh.skeleton.bones.map((own) => {
+        const target = this.getNode(own.name);
+        if (!target) throw new Error(`В базовой модели нет кости «${own.name}»`);
+        unused.add(own);
+        return target as THREE.Bone;
+      });
+      mesh.bind(new THREE.Skeleton(bones, mesh.skeleton.boneInverses), mesh.bindMatrix);
+      mesh.frustumCulled = false;
+    }
+    for (const bone of unused) bone.removeFromParent();
+  }
+
   /** Зубы сдвигаются под толщину выбранных губ (поле teethLift в extras модели губ). */
   private fitTeeth(lips: THREE.Object3D): void {
     let lift = 0;
@@ -145,7 +168,10 @@ export class CharacterBuilder {
   private detach(category: PartCategory): void {
     const a = this.attached.get(category);
     if (!a) return;
-    for (const o of a.objects) o.parent?.remove(o); // геометрии/материалы общие с кэшем — не освобождаем
+    for (const o of a.objects) {
+      o.traverse((n) => (n as THREE.SkinnedMesh).skeleton?.dispose()); // у каждой копии свой скелет
+      o.parent?.remove(o); // геометрии/материалы общие с кэшем — не освобождаем
+    }
     this.attached.delete(category);
   }
 

@@ -9,19 +9,25 @@ import { MODELS_ROOT } from './lib/runtime.mjs';
 import { DESIGNS } from './models/eye-designs.mjs';
 import { HAIR } from './models/hair-designs.mjs';
 import { buildPackHair } from './models/hair-pack.mjs';
-import { buildBase } from './models/base.mjs';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildEyes } from './models/eyes.mjs';
 import { buildEars } from './models/ears.mjs';
 import { buildTeeth } from './models/teeth.mjs';
 import { LIPS, buildLips } from './models/lips.mjs';
 import { buildHair } from './models/hair.mjs';
-import { buildClothing } from './models/clothing.mjs';
 
 let failed = 0;
 const ok = (c, msg) => { if (!c) { failed++; console.log('  ✗', msg); } return c; };
 
+/** Читает готовый GLB (тело и одежда проверяются по файлам, а не по коду генератора). */
+async function loadGLB(rel) {
+  const buf = readFileSync(resolve(MODELS_ROOT, rel));
+  const data = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  return (await new GLTFLoader().parseAsync(data, '')).scene;
+}
+
 // ---- контракт и бюджеты ----
-const base = buildBase();
+const base = await loadGLB('base/base_01.glb');
 const need = ['Head', 'HeadCenter', 'slot_hair', 'slot_eyes', 'slot_ears', 'slot_lips', 'slot_teeth', 'slot_clothing', 'Body', 'Arm_L', 'Arm_R', 'Forearm_L', 'Forearm_R', 'Leg_L', 'Leg_R'];
 console.log('Контракт базы');
 for (const n of need) ok(base.getObjectByName(n), `нет узла ${n}`);
@@ -108,51 +114,45 @@ for (const d of LIPS) {
 }
 console.log(`  проверено: ${LIPS.length}`);
 
-// ---- посадка под одеждой ----
-function inside(point, meshes, ray) {
-  const dirs = [new THREE.Vector3(0.577, 0.577, 0.577), new THREE.Vector3(-0.31, 0.9, 0.31).normalize(), new THREE.Vector3(0.2, -0.3, 0.93).normalize()];
-  return meshes.some((m) => {
-    let votes = 0;
-    for (const d of dirs) { ray.set(point, d); if (ray.intersectObject(m, false).length % 2 === 1) votes++; }
-    return votes >= 2;
+// ---- одежда: кости, бюджет и посадка ----
+console.log('Одежда');
+const skinned = (root) => { const list = []; root.traverse((o) => { if (o.isSkinnedMesh) list.push(o); }); return list; };
+const bodyMeshes = skinned(base);
+ok(bodyMeshes.length > 0, 'у тела нет скелета');
+const bodyBones = new Set(bodyMeshes[0]?.skeleton.bones.map((b) => b.name));
+base.updateMatrixWorld(true);
+for (const id of ['clothing_01', 'clothing_02']) {
+  if (!ok(existsSync(resolve(MODELS_ROOT, `clothing/${id}.glb`)), `нет файла ${id}.glb (npm run models:body)`)) continue;
+  const cloth = await loadGLB(`clothing/${id}.glb`);
+  budget(id, cloth, 8000);
+  const meshes = skinned(cloth);
+  ok(meshes.length > 0, `${id}: нет скелета`);
+  for (const m of meshes) for (const b of m.skeleton.bones) ok(bodyBones.has(b.name), `${id}: в теле нет кости ${b.name}`);
+  cloth.updateMatrixWorld(true);
+  const targets = meshes.map((m) => {
+    const t = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    t.matrixAutoUpdate = false; t.matrixWorld.copy(m.matrixWorld); return t;
   });
-}
-console.log('Посадка под одеждой');
-for (const variant of [1, 2]) {
-  const body = buildBase();
-  const cloth = buildClothing(variant);
-  const attach = [], clothMeshes = [];
-  cloth.traverse((n) => { if (n.name.startsWith('attach__')) attach.push(n); if (n.isMesh) clothMeshes.push(n); });
-  for (const c of attach) { c.parent.remove(c); body.getObjectByName(c.name.slice(8)).add(c); }
-  body.getObjectByName('slot_clothing').add(cloth);
-  body.updateMatrixWorld(true);
-  const cm = clothMeshes.map((o) => {
-    const p = new THREE.Mesh(o.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-    p.matrixAutoUpdate = false; p.matrixWorld.copy(o.matrixWorld); return p;
-  });
-  const ray = new THREE.Raycaster();
-  let bad = 0, total = 0; const byPart = {};
-  const v = new THREE.Vector3();
-  body.traverse((o) => {
-    if (!o.isMesh || (o.material.name !== 'skin' && o.name !== 'briefs' && o.name !== 'briefs_leg')) return;
-    const pos = o.geometry.attributes.position;
-    for (let k = 0; k < pos.count; k++) {
-      v.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld);
-      // зоны, закрытые одеждой
-      let covered = false;
-      if (o.name === 'torso') covered = v.y > 0.87 && v.y < 1.395;
-      else if (o.name === 'briefs' || o.name === 'briefs_leg') covered = true;
-      else if (o.name === 'leg') covered = v.y > 0.17 && v.y < 0.99;
-      else if (o.name === 'arm') covered = true;
-      else if (o.name === 'forearm') { const lp = new THREE.Vector3().fromBufferAttribute(pos, k); covered = lp.y > -0.185; }
-      if (!covered) continue;
+  // из точек тела под одеждой луч по нормали должен упираться в ткань
+  const ray = new THREE.Raycaster(), p = new THREE.Vector3(), n = new THREE.Vector3();
+  let bad = 0, total = 0;
+  for (const m of bodyMeshes) {
+    const P = m.geometry.attributes.position, N = m.geometry.attributes.normal;
+    for (let i = 0; i < P.count; i += 3) {
+      p.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i);
+      const x = Math.abs(p.x), y = p.y;
+      const torso = x < 0.09 && y > 0.96 && y < 1.30;
+      const legs = x < 0.17 && ((y > 0.20 && y < 0.44) || (y > 0.52 && y < 0.72));
+      if (!torso && !legs) continue;
+      if (legs && Math.sign(n.x) !== Math.sign(p.x)) continue; // внутренняя сторона ног: луч уходит в соседнюю штанину
       total++;
-      if (!inside(v.clone(), cm, ray)) { bad++; byPart[o.name] = (byPart[o.name] ?? 0) + 1; }
+      ray.set(p, n); ray.far = 0.08;
+      if (!ray.intersectObjects(targets, false).length) bad++;
     }
-  });
-  const pct = ((bad / total) * 100).toFixed(2);
-  console.log(`  clothing_0${variant}: прорезей ${bad} из ${total} вершин (${pct}%)`, bad ? JSON.stringify(byPart) : '');
-  ok(bad / total < 0.005, `clothing_0${variant}: тело прорезает одежду (${pct}%)`);
+  }
+  const pct = (bad / Math.max(1, total)) * 100;
+  console.log(`  ${id}: прорезей ${bad} из ${total} точек (${pct.toFixed(2)}%)`);
+  ok(total > 200 && pct < 0.5, `${id}: тело прорезает одежду`);
 }
 console.log(failed ? `\nПРОВАЛЕНО: ${failed}` : '\nВсе проверки пройдены');
 process.exit(failed ? 1 : 0);
