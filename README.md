@@ -7,9 +7,17 @@ npm install
 npm run dev        # http://localhost:4321
 npm run build      # статическая сборка в dist/
 npm run check      # проверка типов
-npm run models     # перегенерировать GLB (scripts/generate-models.mjs)
+npm run models     # перегенерировать все GLB
+npm run models:body # только тело и одежду
 npm run models:verify  # контракт узлов, бюджеты треугольников, посадка тела под одеждой
 ```
+
+## Тело и одежда
+Тело — цельная поверхность со скелетом (`scripts/build-body.mjs`): форма задаётся таблицами сечений `TORSO`, `LEG`, `FOOT`, `ARM`
+и кистями `FINGERS` / `THUMB`. Кости названы по контракту узлов, поэтому анимации работают с ними напрямую.
+Скрипт берёт голову из существующего `base_01.glb` и пересобирает всё ниже шеи.
+Одежда (`scripts/build-clothing.mjs`) строится по форме тела и получает его веса костей; `CharacterBuilder` перепривязывает её
+к скелету тела по именам костей. После правки: `npm run models:body && npm run models:verify`.
 
 ## Структура
 ```
@@ -85,7 +93,7 @@ avatar.setRenderMode('static'); // 3D → картинка; avatar.destroy() о�
 
 ## Модели
 GLB собираются скриптом (`scripts/generate-models.mjs`, детали — `scripts/models/*`, инструменты — `scripts/lib/kit.mjs`).
-Тело, волосы и одежда генерируются кодом. Голова — авторский меш `assets/head/head_base.obj`; `scripts/models/head.mjs` добавляет:
+Тело, волосы и одежда генерируются кодом (тело и одежда — отдельными скриптами, см. выше). Голова — авторский меш `assets/head/head_base.obj`; `scripts/models/head.mjs` добавляет:
 выразительные скулы, большие миндалевидные глазницы со сферической полостью, подвижные веки, губы, продолжение шеи;
 уши вырезаются из того же меша в сменные детали (обычные и острые) без шва. Требования к моделям из Blender — в `MODEL_REQUIREMENTS.md`.
 
