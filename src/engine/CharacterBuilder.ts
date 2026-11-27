@@ -8,7 +8,7 @@ export interface BuilderOptions {
   modelsBase?: string;
 }
 
-const PART_CATEGORIES: PartCategory[] = ['hair', 'eyes', 'ears', 'teeth', 'clothing'];
+const PART_CATEGORIES: PartCategory[] = ['hair', 'eyes', 'ears', 'lips', 'teeth', 'clothing'];
 
 /**
  * Собирает персонажа из базовой модели и сменных деталей.
@@ -128,9 +128,18 @@ export class CharacterBuilder {
       if (target) { child.parent?.remove(child); target.add(child); objects.push(child); }
     }
     slot.add(clone);
+    if (category === 'lips') this.fitTeeth(clone);
     objects.push(clone);
     this.attached.set(category, { id, objects });
     this.config[category] = id;
+  }
+
+  /** Зубы сдвигаются под толщину выбранных губ (поле teethLift в extras модели губ). */
+  private fitTeeth(lips: THREE.Object3D): void {
+    let lift = 0;
+    lips.traverse((o) => { if (typeof o.userData.teethLift === 'number') lift = o.userData.teethLift; });
+    const slot = this.getNode('slot_teeth');
+    if (slot) slot.position.z = lift;
   }
 
   private detach(category: PartCategory): void {

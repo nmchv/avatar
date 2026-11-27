@@ -2,9 +2,8 @@
  * Зубы teeth_01 (обычные) и teeth_02 (с клыками). Координаты HeadCenter.
  * Ряд следует изгибу реальной поверхности лица у рта, поэтому не «плавает» перед губами.
  */
-import { THREE, mat, mesh, group, blob, cone, sweep } from '../lib/kit.mjs';
-import { surface } from './head.mjs';
-import { MOUTH } from './base.mjs';
+import { mat, mesh, group, blob } from '../lib/kit.mjs';
+import { onSkin, mouthLine, SCALE } from './head.mjs';
 
 /** Зуб — скруглённый «суперэллипсоид». */
 function tooth(w, h, d) {
@@ -12,23 +11,27 @@ function tooth(w, h, d) {
   return blob(10, 8, (x, y, z) => [pw(x) * w, pw(y) * h, pw(z) * d * (1 - 0.25 * Math.max(0, -y))]);
 }
 
+/**
+ * Губы у новой головы сомкнуты: из-под верхней губы выглядывают только кончики зубов.
+ * Положение рассчитано на губы lips_01; для других губ сборщик сдвигает слот зубов (teethLift).
+ */
 export function buildTeeth(variant) {
   const g = group('teeth');
-  const m = mat('teeth', '#f6f4ee', { roughness: 0.3 });
-  const mz = surface(0, MOUTH.y).z;
-  const xs = { 1: 0.0040, 2: 0.0112, 3: 0.0178 };
-  const widths = { 1: 0.0040, 2: 0.0036, 3: 0.0031 };
-  const yTop = -0.0494;
-  for (const i of [-3, -2, -1, 1, 2, 3]) {
-    const a = Math.abs(i), sg = Math.sign(i);
-    const x = sg * xs[a];
-    const z = surface(x, MOUTH.y).z + 0.0004 - a * 0.0003;
-    if (variant === 2 && a === 3) { // клыки
-      g.add(mesh(`fang_${i}`, blob(8, 8, (px, py, pz) => [px * 0.0030, py * 0.0030, pz * 0.0019]), m, { p: [x, yTop - 0.0055, z], s: [1, 2.5, 1], r: [Math.PI, 0, 0] }));
-      continue;
+  const m = mat('teeth', '#f6f4ee', { roughness: 0.25 });
+  const line = (x) => SCALE * mouthLine(x / SCALE);
+  for (const sg of [-1, 1]) {
+    if (variant === 2) { // клыки поверх нижней губы
+      const x = sg * 0.0125, y = line(x) - 0.0020;
+      const [px, py, pz] = onSkin(x, y, 0.0016);
+      g.add(mesh(`fang_${sg}`, blob(10, 10, (dx, dy, dz) => {
+        const t = (1 - dy) / 2;                       // 0 — верх, 1 — кончик
+        return [dx * 0.0021 * (1 - 0.82 * t), dy * 0.0038, dz * 0.0011 * (1 - 0.6 * t)];
+      }), m, { p: [px, py, pz] }));
+    } else {            // два передних резца
+      const x = sg * 0.0033, y = line(x) - 0.0007;
+      const [px, py, pz] = onSkin(x, y, 0.00165);
+      g.add(mesh(`tooth_${sg}`, tooth(0.0030, 0.0017, 0.0008), m, { p: [px, py, pz] }));
     }
-    const h = a === 1 ? 0.0040 : 0.0036;
-    g.add(mesh(`tooth_${i}`, tooth(widths[a], h, 0.0016), m, { p: [x, yTop - h - 0.0004, z] }));
   }
   return g;
 }

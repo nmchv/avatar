@@ -104,7 +104,7 @@ import AvatarDialog from '../components/AvatarDialog.astro';
       });
       stage.dataset.ready = 'true'; loader.classList.add('is-done');
       json.textContent = JSON.stringify(viewer.getConfig(), null, 2);
-      cz = createCustomizer($('#customizer'), viewer.getConfig(), (cat, id) => { void viewer.setPart(cat as never, id as never); });
+      cz = createCustomizer($('#customizer'), viewer.getConfig(), (cat, id) => { void viewer.setPart(cat as never, id as never); }, base + 'models/');
 
       document.querySelectorAll<HTMLElement>('[data-anim]').forEach((b) => b.addEventListener('click', () => {
         const a = b.dataset.anim as AnimationName;

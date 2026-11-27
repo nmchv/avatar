@@ -1,111 +1,70 @@
 /**
- * Глаза eyes_01 (синие) и eyes_02 (янтарные, щелевой зрачок).
- * Узлы eye_L / eye_R — пивот в центре глазного яблока. Веки и ресницы лежат внутри узла,
- * поэтому моргание (масштаб по Y) закрывает глаз, а вращение даёт взгляд.
- * Материал 'skin' у век перекрашивается выбором цвета кожи.
+ * Глаза eyes_01 (неоново-голубые) и eyes_02 (янтарные, щелевой зрачок, тёмный белок).
+ * Узлы eye_L / eye_R — пивот в центре глазного яблока, вращение даёт взгляд.
+ * Веки и ресницы принадлежат базовой голове (lid_L / lid_R), поэтому глаза можно менять свободно.
+ * Все слои лежат почти на сфере (выступ ≤ 2 % радиуса), чтобы веко проходило над ними.
  */
-import { THREE, mat, mesh, group, sphere, sweep, grid, finish, clamp, SKIN } from '../lib/kit.mjs';
+import { THREE, mat, mesh, group, grid, finish, clamp } from '../lib/kit.mjs';
 import { EYE } from './head.mjs';
 
 const R = EYE.R;
-const RL = R + 0.0016;               // радиус внешней поверхности век
-const DEG = Math.PI / 180;
-const AZ_OPEN = 64 * DEG;            // полуширина открытого глаза по азимуту
 
-/** Край века (возвышение, рад) для азимута; s>0 — внешний угол. */
-const edgeUpper = (az, sg) => { const s = clamp((az * sg) / AZ_OPEN, -1, 1); return (29 * (1 - s * s) - 4 + 5 * s) * DEG; };
-const edgeLower = (az, sg) => { const s = clamp((az * sg) / AZ_OPEN, -1, 1); return (-22 * (1 - s * s) - 4 + 5 * s) * DEG; };
-
-const onBall = (r, az, el) => [r * Math.cos(el) * Math.sin(az), r * Math.sin(el), r * Math.cos(el) * Math.cos(az)];
-
-/** Шапочка на шаре вокруг оси +Z; форма зрачка/радужки задаётся масштабом. */
-function cap(theta, sx, sy, radius, domeH = 0) {
-  const g = grid(14, 3, (u, v) => {
-    const az = u * Math.PI * 2, pol = v * theta;
-    let dx = Math.sin(pol) * Math.cos(az) * sx, dy = Math.sin(pol) * Math.sin(az) * sy, dz = Math.cos(pol);
-    const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
-    const dome = domeH * Math.max(0, 1 - (pol / theta) ** 2);
-    const r = radius + dome;
-    return [dx * r, dy * r, dz * r];
+/** Участок сферы: кольцо r0..r1 (в долях радиуса радужки) вокруг оси +Z, с масштабом по X/Y и сдвигом. */
+function patch(r0, r1, ir, lift, { sx = 1, sy = 1, at = [0, 0], nu = 28, nv = 2 } = {}) {
+  const g = grid(nu, nv, (u, v) => {
+    const az = u * Math.PI * 2, rr = (r0 + (r1 - r0) * v) * ir;
+    const x = at[0] + rr * sx * Math.cos(az), y = at[1] + rr * sy * Math.sin(az);
+    const r = R * (1 + lift);
+    return [x, y, Math.sqrt(Math.max(0, r * r - x * x - y * y))];
   });
   return finish(g, { center: [0, 0, 0] });
 }
 
-function lid(upper, sg) {
-  const NA = 14, NE = 3;
-  const g = grid(NA, NE, (u, v) => {
-    const az = (u * 2 - 1) * (Math.PI / 2) * 0.98;
-    const e0 = upper ? edgeUpper(az, sg) : edgeLower(az, sg);
-    const e1 = upper ? 82 * DEG : -82 * DEG;
-    return onBall(RL, az, e0 + (e1 - e0) * v);
-  });
-  return finish(g, { center: [0, 0, 0] });
-}
-
-/** Тонкая кромка века (кожа) и ресничная линия. */
-function rim(upper, sg) {
-  const pts = [];
-  for (let i = 0; i <= 10; i++) {
-    const az = (-AZ_OPEN + (2 * AZ_OPEN * i) / 10);
-    const e = upper ? edgeUpper(az, sg) : edgeLower(az, sg);
-    pts.push(onBall(RL + 0.0004, az, e));
+/** Градиент радужки: тёмный верх (тень века), светящийся низ и тонкие радиальные волокна. */
+function paintIris(geo, ir, cfg) {
+  const p = geo.attributes.position, colors = [];
+  const dark = new THREE.Color(cfg.limbus), base = new THREE.Color(cfg.iris), light = new THREE.Color(cfg.inner);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) / ir, y = p.getY(i) / ir;
+    const r = Math.hypot(x, y), az = Math.atan2(y, x);
+    const c = base.clone()
+      .lerp(light, clamp((-y - 0.05) * 1.25) * clamp((1.0 - r) * 3.2))
+      .lerp(dark, clamp((y + 0.15) * 1.15))
+      .lerp(dark, clamp((r - 0.78) * 4.5));
+    c.multiplyScalar(1 + 0.16 * Math.sin(az * 12 + r * 3) * clamp((r - 0.3) * 4));
+    colors.push(c.r, c.g, c.b);
   }
-  return sweep({
-    pts, radial: 5, steps: 12, up: [0, 0, 1],
-    prof: [[0, 0.0005, 0.0010], [0.5, 0.0009, 0.0012], [1, 0.0005, 0.0010]],
-  });
-}
-function lash(sg) {
-  const pts = [];
-  for (let i = 0; i <= 8; i++) {
-    const az = sg * (-AZ_OPEN * 0.95 + (2 * AZ_OPEN * 0.95 * i) / 8); // от внутреннего угла к внешнему
-    pts.push(onBall(RL + 0.0008, az, edgeUpper(az, sg) + 0.045));
-  }
-  // «хвостик» ресниц на внешнем углу
-  const last = pts[pts.length - 1];
-  pts.push([last[0] + sg * 0.0055, last[1] + 0.0030, last[2] - 0.0006]);
-  pts.push([last[0] + sg * 0.0095, last[1] + 0.0062, last[2] - 0.0016]);
-  return sweep({
-    pts, radial: 5, steps: 14, up: [0, 0, 1],
-    prof: [[0, 0.0005, 0.0009], [0.55, 0.0009, 0.0013], [0.8, 0.0010, 0.0013], [1, 0.0002, 0.0004]],
-  });
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
 }
 
 function oneEye(side, cfg) {
   const sg = side === 'L' ? 1 : -1;
   const g = group(`eye_${side}`, [sg * EYE.x, EYE.y, EYE.z]);
-  const skin = SKIN();
-  const lashM = mat('lash', cfg.lash, { roughness: 0.6 });
-
-  g.add(mesh('sclera', new THREE.SphereGeometry(R, 18, 12), mat('sclera', cfg.sclera, { roughness: 0.22 })));
-
-  // радужка слоями (limbus → iris → inner → pupil) с лёгким куполом роговицы
   const ir = cfg.irisR;
-  const th = (r) => Math.asin(r / R);
-  g.add(mesh('limbus', cap(th(ir * 1.05), 1, 1, R + 0.00010, 0.0010), mat('limbus', cfg.limbus, { roughness: 0.3 })));
-  g.add(mesh('iris', cap(th(ir), 1, 1, R + 0.00024, 0.0011), mat('iris', cfg.iris, { roughness: 0.2, emissive: cfg.emissive, emissiveIntensity: 0.8 })));
-  g.add(mesh('iris_inner', cap(th(ir * 0.56), 1, 1, R + 0.00038, 0.0012), mat('iris_inner', cfg.inner, { roughness: 0.2, emissive: cfg.emissive, emissiveIntensity: 0.9 })));
-  const pr = ir * 0.40;
-  g.add(mesh('pupil', cap(th(pr * (cfg.slit ? 1.5 : 1)), cfg.slit ? 0.30 : 1, cfg.slit ? 1.35 : 1, R + 0.00052, 0.0013), mat('pupil', cfg.pupil, { roughness: 0.15 })));
-  // блики
-  const glint = mat('glint', '#ffffff', { emissive: '#ffffff', emissiveIntensity: 1, roughness: 0.1 });
-  g.add(mesh('glint', new THREE.SphereGeometry(0.0028, 8, 6), glint, { p: [sg * -0.0048, 0.0040, R + 0.0012], s: [1, 1, 0.4] }));
-  g.add(mesh('glint_small', new THREE.SphereGeometry(0.0016, 6, 4), glint, { p: [sg * 0.0050, -0.0040, R + 0.0012], s: [1, 1, 0.4] }));
+  const layer = (name, color, geo, o = {}) => g.add(mesh(name, geo, mat(name, color, { roughness: 0.12, ...o })));
 
-  // веки, кромки, ресницы
-  g.add(mesh('lid_upper', lid(true, sg), skin));
-  g.add(mesh('lid_lower', lid(false, sg), skin));
-  g.add(mesh('rim_upper', rim(true, sg), skin));
-  g.add(mesh('rim_lower', rim(false, sg), skin));
-  g.add(mesh('lashes', lash(sg), lashM));
+  g.add(mesh('sclera', new THREE.SphereGeometry(R, 24, 16), mat('sclera', cfg.sclera, { roughness: 0.18 })));
+  layer('limbus', cfg.limbus, patch(0, 1.09, ir, 0.0030, { nv: 4 }));
+  const iris = patch(0.30, 0.97, ir, 0.0060, { nu: 48, nv: 6 });
+  paintIris(iris, ir, cfg);
+  const irisM = mat(`iris_paint_${cfg.iris}`, '#ffffff', { roughness: 0.12, emissive: cfg.emissive, emissiveIntensity: 0.55 });
+  irisM.name = 'iris'; irisM.vertexColors = true;
+  g.add(mesh('iris', iris, irisM));
+  // тонкое светящееся кольцо — «киберлинза»
+  layer('iris_ring', cfg.ring, patch(0.755, 0.79, ir, 0.0095, { nv: 1 }), { emissive: cfg.ring, emissiveIntensity: 0.9 });
+  layer('pupil', cfg.pupil, patch(0, cfg.slit ? 0.62 : 0.40, ir, 0.0110, { sx: cfg.slit ? 0.28 : 1, sy: cfg.slit ? 1.25 : 1 }));
+  // блики: крупный сверху и маленький снизу, с одной стороны у обоих глаз
+  const white = { emissive: '#ffffff', emissiveIntensity: 1 };
+  layer('glint', '#ffffff', patch(0, 0.21, ir, 0.0150, { sy: 0.85, at: [-0.40 * ir, 0.40 * ir], nu: 16, nv: 2 }), white);
+  layer('glint_small', '#ffffff', patch(0, 0.09, ir, 0.0150, { at: [0.42 * ir, -0.36 * ir], nu: 12, nv: 1 }), white);
   return g;
 }
 
 export function buildEyes(variant) {
   const root = group('eyes');
   const cfg = variant === 1
-    ? { sclera: '#f4f6fb', limbus: '#17304f', iris: '#4a7fc9', inner: '#8fb9f0', pupil: '#0a0d14', emissive: '#0b1f3d', slit: false, irisR: 0.0138, lash: '#171a22' }
-    : { sclera: '#0c0e14', limbus: '#7a3d00', iris: '#ffb347', inner: '#ffe08a', pupil: '#2a1200', emissive: '#ff9a1f', slit: true, irisR: 0.0148, lash: '#171a22' };
+    ? { sclera: '#e9edf6', limbus: '#0b1b3a', iris: '#2f78e0', inner: '#7fd4ff', ring: '#a8f0ff', pupil: '#05070d', emissive: '#0d3068', slit: false, irisR: 0.0192 }
+    : { sclera: '#0c0e14', limbus: '#5a2c00', iris: '#f59a1f', inner: '#ffe08a', ring: '#ffd35c', pupil: '#1c0c00', emissive: '#c86a08', slit: true, irisR: 0.0198 };
   root.add(oneEye('L', cfg));
   root.add(oneEye('R', cfg));
   return root;

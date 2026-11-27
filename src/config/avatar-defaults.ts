@@ -8,6 +8,7 @@ export interface AvatarConfig {
   hair: string;
   eyes: string;
   ears: string;
+  lips: string;
   teeth: string;
   clothing: string;
 }
@@ -19,13 +20,14 @@ export const DEFAULT_CONFIG: Readonly<AvatarConfig> = Object.freeze({
   hair: 'hair_01',
   eyes: 'eyes_01',
   ears: 'ears_01',
+  lips: 'lips_01',
   teeth: 'teeth_01',
   clothing: 'clothing_01',
 });
 
 export const STORAGE_KEY = 'nmchv.avatar.config';
 
-const KEYS: Category[] = ['body', 'skin', 'hair', 'eyes', 'ears', 'teeth', 'clothing'];
+const KEYS: Category[] = ['body', 'skin', 'hair', 'eyes', 'ears', 'lips', 'teeth', 'clothing'];
 
 /** Приводит произвольный объект к валидной конфигурации (неизвестные id заменяются на значения по умолчанию). */
 export function normalizeConfig(input: unknown): AvatarConfig {

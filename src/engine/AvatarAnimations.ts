@@ -164,13 +164,26 @@ export class AvatarAnimations {
         else { this.doubleBlink = false; this.blinkAt = 2 + Math.random() * 3.5; }
       }
     }
-    for (const n of ['eye_L', 'eye_R']) {
-      const eye = this.builder.getNode(n);
+    const closed = Math.min(1, (1 - lid) / 0.93);
+    for (const side of ['L', 'R']) {
+      const lidNode = this.builder.getNode(`lid_${side}`);
+      if (lidNode) this.setBlink(lidNode, closed);
+      const eye = this.builder.getNode(`eye_${side}`);
       if (!eye) continue;
-      eye.scale.y = lid;
+      if (!lidNode) eye.scale.y = lid; // модели без отдельных век: моргание сжатием глаза
       eye.rotation.y = c.eyeX;
       eye.rotation.x = -c.eyeY;
     }
+  }
+
+  /** Веко идёт по дуге вокруг глаза: две morph-цели (наполовину и полностью закрыто). */
+  private setBlink(node: THREE.Object3D, closed: number): void {
+    const half = closed < 0.5 ? closed * 2 : (1 - closed) * 2;
+    const full = closed < 0.5 ? 0 : closed * 2 - 1;
+    node.traverse((o) => {
+      const w = (o as THREE.Mesh).morphTargetInfluences;
+      if (w && w.length >= 2) { w[0] = half; w[1] = full; }
+    });
   }
 
   private rotZ(name: string, delta: number): void {

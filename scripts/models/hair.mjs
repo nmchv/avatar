@@ -31,13 +31,13 @@ function hairline(keys) {
 }
 
 /** Скальп: оболочка толщиной thk от линии роста до макушки, с закруглённой кромкой. */
-function scalp(hl, thk, nu = 36, nv = 9) {
+function scalp(hl, thk, nu = 56, nv = 12) {
   const g = grid(nu, nv, (u, v) => {
     const phi = (u * 2 - 1) * Math.PI;
     const e0 = hl(phi);
     const w = Math.pow(v, 1.25);
     const el = e0 + (Math.PI / 2 - e0) * w;
-    const off = 0.0006 + (thk - 0.0006) * smooth(0, 0.14, v);
+    const off = 0.0012 + (thk - 0.0012) * smooth(0, 0.14, v);
     return shell(phi, el, off);
   });
   return finish(g, { center: [0, 0.02, 0] });
@@ -58,7 +58,7 @@ const hairMat = (color, o = {}) => mat('hair', color, { roughness: 0.35, ...o })
 function hair1() {
   const g = group('hair');
   const m = hairMat('#1b2030', { metalness: 0.15 });
-  const hl = hairline([[0, 40], [0.5, 38], [0.95, 26], [1.3, 14], [1.57, 18], [1.8, 6], [2.2, -14], [3.14, -24]]);
+  const hl = hairline([[0, 40], [0.5, 38], [0.95, 26], [1.3, 12], [1.57, 14], [1.8, -2], [2.2, -26], [3.14, -36]]);
   g.add(mesh('scalp', scalp(hl, 0.0050), m));
   const N = 16;
   for (let i = 0; i < N; i++) {
@@ -87,7 +87,7 @@ function hair2() {
   const g = group('hair');
   const m = hairMat('#d9deea', { metalness: 0.2, roughness: 0.3 });
   const accent = mat('accent', '#5b8def', { emissive: '#5b8def', emissiveIntensity: 1.3, metalness: 0.5, roughness: 0.3 });
-  const hl = hairline([[0, 38], [0.5, 36], [0.95, 25], [1.3, 17], [1.57, 18], [1.8, 10], [2.3, 0], [3.14, -6]]);
+  const hl = hairline([[0, 38], [0.5, 36], [0.95, 25], [1.3, 13], [1.57, 14], [1.8, 0], [2.3, -22], [3.14, -32]]);
   g.add(mesh('scalp', scalp(hl, 0.0048), m));
   const T = shell(Math.PI, 52 * DEG, 0.0085); // точка стяжки (затылок, высоко)
   const Td = new THREE.Vector3(...dirOf(Math.PI, 52 * DEG));
@@ -132,8 +132,8 @@ function hair3() {
   const g = group('hair');
   const m = hairMat('#4f86f0', { metalness: 0.1, roughness: 0.3, emissive: '#16346b', emissiveIntensity: 0.6 });
   const stub = hairMat('#222735', { roughness: 0.8 });
-  const hl = hairline([[0, 36], [0.6, 32], [1.0, 22], [1.4, 14], [1.8, 6], [2.4, -6], [3.14, -14]]);
-  g.add(mesh('scalp', scalp(hl, 0.0020, 36, 7), stub));
+  const hl = hairline([[0, 38], [0.6, 33], [1.0, 22], [1.4, 12], [1.8, -3], [2.4, -24], [3.14, -33]]);
+  g.add(mesh('scalp', scalp(hl, 0.0034, 56, 12), stub));
   const N = 14, a0 = 40 * DEG, a1 = 196 * DEG;
   for (let i = 0; i < N; i++) {
     const s = i / (N - 1);

@@ -4,66 +4,49 @@
  * Габариты тела остаются внутри одежды, поэтому clothing_* садится без правок.
  */
 import { THREE, mat, mesh, group, sphere, sweep, blob, finish, merge, mirrorX, smooth, G, clamp, SKIN } from '../lib/kit.mjs';
-import { headGeometry, onSkin, surface, HA, HB, HC } from './head.mjs';
+import { headData, onSkin, surface, EYE } from './head.mjs';
 
 // ---------- лицо ----------
-const LIPS = () => mat('lips', '#c4727b', { roughness: 0.38 });
-const BROW = () => mat('brow', '#20232c', { roughness: 0.8 });
-const MOUTH_IN = () => mat('mouth_inner', '#2a0f16', { roughness: 0.9 });
+const BROW = () => mat('brow', '#1b1d26', { roughness: 0.75 });
+const LASH = () => mat('lash', '#0f1016', { roughness: 0.55, double: true });
+const SOCKET = () => mat('socket', '#6a3d3f', { roughness: 0.95, double: true });
+const LID = () => mat('skin', '#e8c3a8', { roughness: 0.6 });
 
-export const MOUTH = { y: -0.0545, depth: 0.0 };
-
-function lip(upper) {
-  const N = 9, pts = [];
-  for (let i = 0; i < N; i++) {
-    const x = -0.0232 + (0.0464 * i) / (N - 1), k = (x / 0.0232) ** 2;
-    const y = upper
-      ? -0.0480 + 0.0042 * k - 0.0012 * Math.exp(-((x / 0.004) ** 2)) // «лук Амура»
-      : -0.0616 + 0.0108 * k;
-    pts.push(onSkin(x, y, 0.0006));
-  }
-  const th = upper ? 0.0022 : 0.0026, ht = upper ? 0.0036 : 0.0050;
-  return sweep({
-    pts, radial: 8, steps: 12,
-    prof: [[0, 0.0009, 0.0014], [0.1, th * 0.8, ht * 0.7], [0.5, th, ht], [0.9, th * 0.8, ht * 0.7], [1, 0.0009, 0.0014]],
-    up: (t, c) => surface(c.x, c.y).n.toArray(),
-  });
-}
-
+/** Бровь: прямая «графичная» дуга с приподнятым хвостом. */
 function brow(sx) {
-  const N = 8, pts = [];
-  for (let i = 0; i < N; i++) {
-    const u = i / (N - 1), x = 0.016 + u * 0.056;
-    const y = 0.0490 + 0.0070 * Math.sin(Math.min(1, u * 1.1) * Math.PI * 0.8) - 0.003 * u * u;
-    pts.push(onSkin(sx * x, y, 0.0006));
-  }
-  const g = sweep({
-    pts, radial: 6, steps: 10,
-    prof: [[0, 0.0014, 0.0030], [0.25, 0.0018, 0.0042], [0.6, 0.0016, 0.0036], [1, 0.0005, 0.0009]],
+  const keys = [[0.0180, 0.0128], [0.0305, 0.0186], [0.0470, 0.0224], [0.0640, 0.0250], [0.0790, 0.0222]];
+  const pts = keys.map(([x, y]) => onSkin(sx * x, y, 0.0004));
+  return sweep({
+    pts, radial: 6, steps: 18,
+    prof: [[0, 0.0007, 0.0018], [0.18, 0.0011, 0.0030], [0.6, 0.0010, 0.0023], [1, 0.0003, 0.0005]],
     up: (t, c) => surface(c.x, c.y).n.toArray(),
   });
-  return g;
 }
 
 function buildFace(hc) {
-  hc.add(mesh('skull', headGeometry(), SKIN()));
-  hc.add(mesh('lip_upper', lip(true), LIPS()));
-  hc.add(mesh('lip_lower', lip(false), LIPS()));
-  const mz = surface(0, MOUTH.y).z;
-  hc.add(mesh('mouth_inner', blob(12, 8, (x, y, z) => [x * 0.0205, y * 0.0034, z * 0.0036]), MOUTH_IN(), { p: [0, MOUTH.y, mz - 0.0024] }));
+  const head = headData();
+  hc.add(mesh('skull', head.skin, SKIN()));
+  hc.add(mesh('eye_sockets', head.cavity, SOCKET()));
+  for (const [side, sg] of [['L', 1], ['R', -1]]) {
+    // веко: моргание — morph targets blink_half / blink_full
+    const lid = group(`lid_${side}`, [sg * EYE.x, EYE.y, EYE.z]);
+    lid.add(mesh(`lid_skin_${side}`, head.lids[sg].shell, LID()));
+    lid.add(mesh(`lashes_${side}`, head.lids[sg].lash, LASH()));
+    hc.add(lid);
+  }
   hc.add(mesh('brow_L', brow(1), BROW()));
   hc.add(mesh('brow_R', brow(-1), BROW()));
-  for (const s of ['hair', 'eyes', 'ears', 'teeth']) hc.add(group(`slot_${s}`));
+  for (const s of ['hair', 'eyes', 'ears', 'lips', 'teeth']) hc.add(group(`slot_${s}`));
 }
 
 // ---------- торс ----------
 function buildTorso() {
-  const y0 = 0.86, y1 = 1.52;
+  const y0 = 0.86, y1 = 1.488;
   const keys = [ // [y, a(z), b(x)]
     [0.86, 0.100, 0.150], [0.92, 0.110, 0.168], [0.98, 0.112, 0.170], [1.05, 0.103, 0.158],
     [1.11, 0.098, 0.148], [1.19, 0.104, 0.166], [1.26, 0.110, 0.188], [1.32, 0.114, 0.212],
-    [1.365, 0.108, 0.200], [1.40, 0.088, 0.135], [1.42, 0.066, 0.083], [1.435, 0.054, 0.056],
-    [1.46, 0.049, 0.048], [1.52, 0.048, 0.047],
+    [1.365, 0.108, 0.200], [1.40, 0.088, 0.135], [1.42, 0.066, 0.083], [1.428, 0.0495, 0.0480],
+    [1.443, 0.0455, 0.0435], [1.456, 0.041, 0.039], [1.470, 0.037, 0.036], [1.488, 0.034, 0.033],
   ].map(([y, a, b]) => [(y - y0) / (y1 - y0), a, b]);
   const warp = (x, y, z) => {
     // грудные мышцы, лопатки, ягодицы, скругление трапеций
@@ -73,7 +56,7 @@ function buildTorso() {
     return [x, y, z];
   };
   return sweep({
-    pts: [[0, y0, 0], [0, 1.43, 0], [0, y1, 0.006]], prof: keys, radial: 28, steps: 22, n: 2.15, up: [0, 0, 1],
+    pts: [[0, y0, 0], [0, 1.36, 0], [0, 1.442, -0.0102], [0, y1, -0.012]], prof: keys, radial: 28, steps: 22, n: 2.15, up: [0, 0, 1],
     caps: [false, true], capSteps: 2, warp,
   });
 }
@@ -217,7 +200,7 @@ export function buildBase() {
   // Голова
   const head = group('Head', [0, 1.46, 0]);
   head.scale.setScalar(1.32);
-  const hc = group('HeadCenter', [0, 0.105, 0]);
+  const hc = group('HeadCenter', [0, 0.128, 0]);
   buildFace(hc);
   head.add(hc);
   root.add(head);

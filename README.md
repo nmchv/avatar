@@ -13,7 +13,7 @@ npm run models:verify  # контракт узлов, бюджеты треуг�
 
 ## Структура
 ```
-public/models/{base,hair,eyes,ears,teeth,clothing}/*.glb   модели
+public/models/{base,hair,eyes,ears,lips,teeth,clothing}/*.glb   модели
 public/avatar-poster*.png                                   статичная замена при отключённом 3D
 src/engine/      AvatarRenderer (сцена, камера, свет, цикл, качество, dispose),
                  CharacterBuilder (загрузка, слоты, замена деталей, кэш),
@@ -28,7 +28,7 @@ src/pages/       index.astro — демо
 ## Формат конфигурации
 ```json
 { "version": 1, "body": "base_01", "skin": "skin_02", "hair": "hair_03",
-  "eyes": "eyes_01", "ears": "ears_02", "teeth": "teeth_02", "clothing": "clothing_01" }
+  "eyes": "eyes_01", "ears": "ears_02", "lips": "lips_01", "teeth": "teeth_02", "clothing": "clothing_01" }
 ```
 Хранится в `localStorage["nmchv.avatar.config"]`; неизвестные id при чтении заменяются значениями по умолчанию.
 
@@ -65,8 +65,30 @@ avatar.setRenderMode('static'); // 3D → картинка; avatar.destroy() о�
 обработка потери WebGL-контекста; полный `dispose()`; при ошибке загрузки или отсутствии WebGL — статичная картинка.
 Режим «Авто / 3D / Картинка» сохраняется в `localStorage["nmchv.avatar.render"]`; при включённом Save-Data авто-режим = картинка.
 
+## Причёски
+33 варианта. `hair_01`–`hair_03` — базовые (`scripts/models/hair.mjs`); пак `hair_04`–`hair_33` задан в
+`scripts/models/hair-designs.mjs` на инструментах `scripts/lib/hairkit.mjs` (шапка с линией роста, пряди, свисающие полотна,
+косы, пучки). Цвета хранятся в вершинах, светящиеся элементы — отдельные материалы `hair_glow`.
+Чтобы добавить вариант: запись в `HAIR` → `npm run models` → строка в `ASSETS.hair` → миниатюра `public/models/hair/thumbs/<id>.png`
+(миниатюры сняты один раз с 3D-модели).
+Волосы жёстко крепятся к голове (без физики): при сильных поворотах длинные пряди могут заходить в плечи.
+
+## Глаза
+32 варианта: `eyes_01`–`eyes_02` собраны из цветных слоёв (`scripts/models/eyes.mjs`), `eyes_03`–`eyes_32` — текстурные
+(одна сфера на глаз, PNG 512² цвета и свечения внутри GLB). Рисунки заданы кодом в `scripts/models/eye-designs.mjs`.
+Чтобы добавить вариант: запись в `DESIGNS` → `npm run models` → строка в `ASSETS.eyes` (`src/config/avatar-assets.ts`).
+Миниатюры для панели — `public/models/eyes/thumbs/` (для `eyes_01`–`eyes_02` сняты один раз с 3D-модели).
+
+## Губы
+
+10 вариантов `lips_01`–`lips_10` (`scripts/models/lips.mjs`): различаются контуром, объёмом и отделкой, включая «Жидкий хром» и «Кибер-неон». Кожа под губами цельная, поэтому деталь губ обязательна для лица. Зубы подстраиваются под толщину губ: каждая модель губ несёт `teethLift` в extras, и `CharacterBuilder` сдвигает `slot_teeth`. Старые сохранённые конфигурации без поля `lips` получают `lips_01`.
+
 ## Модели
-Текущие GLB генерируются кодом (`scripts/generate-models.mjs`, детали — `scripts/models/*`, инструменты — `scripts/lib/kit.mjs`)
-и построены из гладких поверхностей: скульптурная голова с рельефом лица (нос, скулы, подбородок, брови, губы), веки и ресницы,
-радужка из слоёв с куполом роговицы, уши с завитком и мочкой, руки с пальцами, ноги со ступнями, волосы из прядей.
-Контракт слотов и габариты тела не менялись — одежда садится без правок. Требования к моделям из Blender — в `MODEL_REQUIREMENTS.md`.
+GLB собираются скриптом (`scripts/generate-models.mjs`, детали — `scripts/models/*`, инструменты — `scripts/lib/kit.mjs`).
+Тело, волосы и одежда генерируются кодом. Голова — авторский меш `assets/head/head_base.obj`; `scripts/models/head.mjs` добавляет:
+выразительные скулы, большие миндалевидные глазницы со сферической полостью, подвижные веки, губы, продолжение шеи;
+уши вырезаются из того же меша в сменные детали (обычные и острые) без шва. Требования к моделям из Blender — в `MODEL_REQUIREMENTS.md`.
+
+Параметры в `head.mjs`: форма проёма глаза — `EYE_SHAPE`, положение и радиус глазного яблока — `EC` / `ER`,
+сила скул — коэффициенты в `cheekbones()`. После правки: `npm run models && npm run models:verify`
+(статичные постеры `public/avatar-poster*.png` при этом не перерисовываются).

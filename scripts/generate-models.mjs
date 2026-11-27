@@ -16,12 +16,19 @@
  *
  * Формат и контракт те же, что у будущих моделей из Blender, поэтому GLB можно подменять без изменения кода.
  */
-import { save } from './lib/runtime.mjs';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { save, MODELS_ROOT } from './lib/runtime.mjs';
+import { HAIR } from './models/hair-designs.mjs';
+import { buildPackHair } from './models/hair-pack.mjs';
+import { DESIGNS } from './models/eye-designs.mjs';
+import { buildTexturedEyes, eyeThumb } from './models/eye-textured.mjs';
 import { triCount } from './lib/kit.mjs';
 import { buildBase } from './models/base.mjs';
 import { buildEyes } from './models/eyes.mjs';
 import { buildEars } from './models/ears.mjs';
 import { buildTeeth } from './models/teeth.mjs';
+import { LIPS, buildLips } from './models/lips.mjs';
 import { buildHair } from './models/hair.mjs';
 import { buildClothing } from './models/clothing.mjs';
 
@@ -37,4 +44,16 @@ export const JOBS = () => [
 for (const [rel, obj] of JOBS()) {
   const bytes = await save(rel, obj);
   console.log('✓', rel.padEnd(28), String(triCount(obj)).padStart(6), 'tris ', (bytes / 1024).toFixed(1) + ' KB');
+}
+
+for (const d of LIPS) await save(`lips/${d.id}.glb`, buildLips(d)).then((b) => console.log('✓', `lips/${d.id}.glb`.padEnd(28), (b / 1024).toFixed(1) + ' KB', ' ', d.label));
+
+for (const d of HAIR) await save(`hair/${d.id}.glb`, buildPackHair(d)).then((b) => console.log('✓', `hair/${d.id}.glb`.padEnd(28), (b / 1024).toFixed(1) + ' KB', ' ', d.label));
+
+mkdirSync(resolve(MODELS_ROOT, 'eyes/thumbs'), { recursive: true });
+for (const d of DESIGNS) {
+  const { glb, tris } = buildTexturedEyes(d);
+  writeFileSync(resolve(MODELS_ROOT, `eyes/${d.id}.glb`), glb);
+  writeFileSync(resolve(MODELS_ROOT, `eyes/thumbs/${d.id}.png`), eyeThumb(d));
+  console.log('✓', `eyes/${d.id}.glb`.padEnd(28), String(tris).padStart(6), 'tris ', (glb.length / 1024).toFixed(1) + ' KB', ' ', d.label);
 }
