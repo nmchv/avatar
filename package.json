@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && vite build -c vite.embed.config.mjs",
     "preview": "astro preview",
     "check": "astro check",
     "models": "npm run models:body && node scripts/generate-models.mjs",
