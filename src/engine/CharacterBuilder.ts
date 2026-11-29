@@ -98,7 +98,13 @@ export class CharacterBuilder {
   setSkin(id: string): void {
     const opt = findOption('skin', id);
     if (!opt?.color) return;
+    const f = opt.finish;
     this.skinMaterial.color.set(opt.color);
+    // Материал общий, поэтому задаём все параметры: иначе отделка «перетечёт» на следующий цвет.
+    this.skinMaterial.roughness = f?.roughness ?? 0.6;
+    this.skinMaterial.metalness = f?.metalness ?? 0;
+    this.skinMaterial.emissive.set(f?.emissive ?? '#000000');
+    this.skinMaterial.emissiveIntensity = f?.emissiveIntensity ?? 1;
     this.config.skin = id;
   }
 

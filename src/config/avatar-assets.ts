@@ -17,6 +17,19 @@ export interface AssetOption {
   color?: string;
   /** Картинка-превью (путь относительно базового URL моделей); категория с превью показывается сеткой. */
   thumb?: string;
+  /** Подгруппа внутри выпадающего списка (подзаголовок). */
+  group?: string;
+  /** Отделка материала кожи. Если не задана — обычная матовая кожа. */
+  finish?: SkinFinish;
+}
+
+export interface SkinFinish {
+  roughness?: number;
+  /** Держим не выше 0.65: в экономном режиме нет карты окружения, и чистый металл выглядит чёрным. */
+  metalness?: number;
+  /** Цвет собственного свечения и его сила. */
+  emissive?: string;
+  emissiveIntensity?: number;
 }
 
 export interface CategoryDef {
@@ -37,9 +50,34 @@ export const ASSETS: Record<Category, CategoryDef> = {
   skin: {
     category: 'skin', label: 'Кожа',
     options: [
-      { id: 'skin_01', label: 'Светлая', color: '#e8c3a8' },
-      { id: 'skin_02', label: 'Бронзовая', color: '#a8714e' },
-      { id: 'skin_03', label: 'Кобальт', color: '#7fa6e0' },
+      { id: 'skin_04', label: 'Фарфоровая', color: '#f6dfd1', group: 'Натуральные' },
+      { id: 'skin_05', label: 'Слоновая кость', color: '#f0d2b6', group: 'Натуральные' },
+      { id: 'skin_01', label: 'Светлая', color: '#e8c3a8', group: 'Натуральные' },
+      { id: 'skin_06', label: 'Розоватая', color: '#e6b3a0', group: 'Натуральные' },
+      { id: 'skin_07', label: 'Персиковая', color: '#e3ae8a', group: 'Натуральные' },
+      { id: 'skin_08', label: 'Песочная', color: '#d6a57c', group: 'Натуральные' },
+      { id: 'skin_09', label: 'Оливковая', color: '#bd9468', group: 'Натуральные' },
+      { id: 'skin_10', label: 'Золотистая', color: '#c68e5f', group: 'Натуральные' },
+      { id: 'skin_02', label: 'Бронзовая', color: '#a8714e', group: 'Натуральные' },
+      { id: 'skin_11', label: 'Карамельная', color: '#935c3a', group: 'Натуральные' },
+      { id: 'skin_12', label: 'Каштановая', color: '#7a4a30', group: 'Натуральные' },
+      { id: 'skin_13', label: 'Шоколадная', color: '#5e3824', group: 'Натуральные' },
+      { id: 'skin_14', label: 'Эбеновая', color: '#3f261b', group: 'Натуральные' },
+      { id: 'skin_03', label: 'Кобальт', color: '#7fa6e0', group: 'Необычные' },
+      { id: 'skin_15', label: 'Лавандовая', color: '#b59ad9', group: 'Необычные' },
+      { id: 'skin_16', label: 'Аметистовая', color: '#7650a8', group: 'Необычные' },
+      { id: 'skin_17', label: 'Мятная', color: '#98d8bc', group: 'Необычные' },
+      { id: 'skin_18', label: 'Орочья зелень', color: '#6f9a4a', group: 'Необычные' },
+      { id: 'skin_19', label: 'Бирюзовая', color: '#35a7a5', group: 'Необычные' },
+      { id: 'skin_20', label: 'Сакура', color: '#f09abb', group: 'Необычные' },
+      { id: 'skin_21', label: 'Алая', color: '#b83a34', group: 'Необычные' },
+      { id: 'skin_22', label: 'Пепельная', color: '#8d929c', group: 'Необычные' },
+      { id: 'skin_23', label: 'Обсидиан', color: '#25232b', group: 'Необычные', finish: { roughness: 0.28, metalness: 0.2 } },
+      { id: 'skin_24', label: 'Золото', color: '#e3b24a', group: 'Необычные', finish: { roughness: 0.32, metalness: 0.65 } },
+      { id: 'skin_25', label: 'Серебро', color: '#c9ced8', group: 'Необычные', finish: { roughness: 0.3, metalness: 0.65 } },
+      { id: 'skin_26', label: 'Перламутр', color: '#e9dcf2', group: 'Необычные', finish: { roughness: 0.22, metalness: 0.3, emissive: '#6a5a9a', emissiveIntensity: 0.12 } },
+      { id: 'skin_27', label: 'Неон', color: '#39e6c8', group: 'Необычные', finish: { roughness: 0.5, emissive: '#12c9a8', emissiveIntensity: 0.35 } },
+      { id: 'skin_28', label: 'Лава', color: '#4a1c14', group: 'Необычные', finish: { roughness: 0.55, emissive: '#ff4a12', emissiveIntensity: 0.22 } },
     ],
   },
   hair: {
