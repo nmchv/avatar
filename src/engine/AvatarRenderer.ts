@@ -39,7 +39,7 @@ export class WebGLUnsupportedError extends Error {
 
 const CAMERA = {
   full: { target: new THREE.Vector3(0, 0.9, 0), distance: 5.6, min: 2.4, max: 8.5, fov: 26 },
-  bust: { target: new THREE.Vector3(0, 1.5, 0), distance: 1.75, min: 1.0, max: 2.6, fov: 26 },
+  bust: { target: new THREE.Vector3(0, 1.49, 0), distance: 1.95, min: 1.0, max: 2.6, fov: 26 },
 };
 
 /**
@@ -364,6 +364,7 @@ export class AvatarRenderer {
     this.ro.disconnect(); this.io.disconnect();
     this.cleanup.forEach((f) => f()); this.cleanup = [];
     this.controls?.dispose();
+    this.animations.dispose();
     this.builder.dispose();
     if (this.shadow) {
       this.shadow.geometry.dispose();

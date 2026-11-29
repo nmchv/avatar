@@ -1,3 +1,4 @@
+import { addHandBones } from './hand-rig';
 import * as THREE from 'three';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -90,6 +91,7 @@ export class CharacterBuilder {
     this.nodeCache.clear();
     this.baseScene = cloneRig(scene) as THREE.Group; // тело со скелетом: обычный clone() не перепривязывает кости
     this.applySkin(this.baseScene);
+    addHandBones(this.baseScene);
     this.root.add(this.baseScene);
     this.baseScene.traverse((o) => { o.userData.rest = { rot: o.rotation.clone(), pos: o.position.clone(), scale: o.scale.clone() }; });
     this.config.body = id;

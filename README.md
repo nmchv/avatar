@@ -25,7 +25,7 @@ public/models/{base,hair,eyes,ears,lips,teeth,clothing}/*.glb   модели
 public/avatar-poster*.png                                   статичная замена при отключённом 3D
 src/engine/      AvatarRenderer (сцена, камера, свет, цикл, качество, dispose),
                  CharacterBuilder (загрузка, слоты, замена деталей, кэш),
-                 AvatarAnimations (idle, моргание, поворот головы, реакция, приветствие),
+                 AvatarAnimations (idle, моргание, поворот головы, уведомление, приветствие),
                  capabilities (WebGL / экономия трафика / режим отображения)
 src/config/      avatar-assets (реестр элементов), avatar-defaults (JSON-конфиг + LocalStorage)
 src/widget/      createAvatarWidget, AvatarDialog, createAvatarViewer, createCustomizer (без Astro)
@@ -64,7 +64,9 @@ avatar.setRenderMode('static'); // 3D → картинка; avatar.destroy() о�
 передать `assetsBase`. Three.js грузится отдельным чанком (~155 КБ gzip) только после `load` и в простое браузера.
 
 ## Анимации
-`idle`, `lookAround` (постоянные); `wave` (приветствие), `react` (нажатие), `turnHead`, `nod` (однократные).
+`idle`, `lookAround` (постоянные); `wave` (приветствие), `notify` (пришло уведомление: колокольчик и жест),
+`turnHead`, `nod` (однократные; `nod` проигрывается при нажатии на виджет). `notify` запускается и через
+`setNotification(true)`. Старое имя `react` работает как `nod`.
 Моргание и лёгкие движения головы — всегда включены; голова и глаза следят за курсором в виджете.
 
 ## Производительность

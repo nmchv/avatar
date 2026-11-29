@@ -12,6 +12,7 @@ import { buildPackHair } from './models/hair-pack.mjs';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildEyes } from './models/eyes.mjs';
 import { buildEars } from './models/ears.mjs';
+import { createPack } from './models/clothing-pack.mjs';
 import { EAR_VARIANTS } from './models/head.mjs';
 import { buildTeeth, TEETH_VARIANTS } from './models/teeth.mjs';
 import { LIPS, buildLips } from './models/lips.mjs';
@@ -123,6 +124,11 @@ for (const d of LIPS) {
 }
 console.log(`  проверено: ${LIPS.length}`);
 
+/** Зоны, которые каждый образ обязан закрывать (задаются в models/clothing-pack.mjs). */
+const COVER = Object.fromEntries(Object.entries(createPack({})).map(([id, s]) => [id, s.cover]));
+/** Проверяем всё, что объявлено в паке, плюс две базовые вещи. */
+const ASSETS_CLOTHING = () => ['clothing_01', 'clothing_02', ...Object.keys(COVER)];
+
 // ---- одежда: кости, бюджет и посадка ----
 console.log('Одежда');
 const skinned = (root) => { const list = []; root.traverse((o) => { if (o.isSkinnedMesh) list.push(o); }); return list; };
@@ -130,7 +136,10 @@ const bodyMeshes = skinned(base);
 ok(bodyMeshes.length > 0, 'у тела нет скелета');
 const bodyBones = new Set(bodyMeshes[0]?.skeleton.bones.map((b) => b.name));
 base.updateMatrixWorld(true);
-for (const id of ['clothing_01', 'clothing_02']) {
+const DEFAULT_COVER = { torso: [0.96, 1.30], legs: [[0.20, 0.44], [0.52, 0.72]], reach: 0.08 };
+const clothingIds = ASSETS_CLOTHING();
+for (const id of clothingIds) {
+  const cover = COVER[id] ?? DEFAULT_COVER; // у шорт, юбок и топов часть тела открыта намеренно
   if (!ok(existsSync(resolve(MODELS_ROOT, `clothing/${id}.glb`)), `нет файла ${id}.glb (npm run models:body)`)) continue;
   const cloth = await loadGLB(`clothing/${id}.glb`);
   budget(id, cloth, 8000);
@@ -150,18 +159,18 @@ for (const id of ['clothing_01', 'clothing_02']) {
     for (let i = 0; i < P.count; i += 3) {
       p.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i);
       const x = Math.abs(p.x), y = p.y;
-      const torso = x < 0.09 && y > 0.96 && y < 1.30;
-      const legs = x < 0.17 && ((y > 0.20 && y < 0.44) || (y > 0.52 && y < 0.72));
+      const torso = x < 0.09 && y > cover.torso[0] && y < cover.torso[1];
+      const legs = x < 0.17 && cover.legs.some(([a, b]) => y > a && y < b);
       if (!torso && !legs) continue;
       if (legs && Math.sign(n.x) !== Math.sign(p.x)) continue; // внутренняя сторона ног: луч уходит в соседнюю штанину
       total++;
-      ray.set(p, n); ray.far = 0.08;
+      ray.set(p, n); ray.far = cover.reach;
       if (!ray.intersectObjects(targets, false).length) bad++;
     }
   }
   const pct = (bad / Math.max(1, total)) * 100;
   console.log(`  ${id}: прорезей ${bad} из ${total} точек (${pct.toFixed(2)}%)`);
-  ok(total > 200 && pct < 0.5, `${id}: тело прорезает одежду`);
+  ok(total > 50 && pct < 0.5, `${id}: тело прорезает одежду`);
 }
 console.log(failed ? `\nПРОВАЛЕНО: ${failed}` : '\nВсе проверки пройдены');
 process.exit(failed ? 1 : 0);

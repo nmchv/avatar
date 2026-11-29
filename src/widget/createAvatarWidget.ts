@@ -53,7 +53,7 @@ export interface AvatarWidgetHandle {
   setInteractive(on: boolean): void;
   /** Показать реплику-уведомление рядом с аватаром. */
   say(text: string, durationMs?: number): void;
-  /** Показать индикатор уведомления на аватаре. */
+  /** Показать индикатор уведомления на аватаре; при включении проигрывается анимация «пришло уведомление». */
   setNotification(on: boolean): void;
   openDialog(opts?: DialogOptions): void;
   closeDialog(): void;
@@ -162,7 +162,7 @@ export function createAvatarWidget(options: AvatarWidgetOptions = {}): AvatarWid
   // ---- взаимодействие ----
   function activate(e: MouseEvent | KeyboardEvent): void {
     if (!o.interactive) return;
-    renderer?.play('react');
+    renderer?.play('nod');
     o.onClick?.(e);
     if (dialog && o.dialog !== false) { dialog.toggle(); el.dataset.notify = 'false'; }
   }
@@ -186,9 +186,9 @@ export function createAvatarWidget(options: AvatarWidgetOptions = {}): AvatarWid
       bubble.textContent = text; bubble.dataset.show = 'true';
       clearTimeout(bubbleTimer);
       bubbleTimer = window.setTimeout(() => { bubble.dataset.show = 'false'; }, ms);
-      renderer?.play('wave');
+      if (renderer?.animations.state !== 'notify') renderer?.play('wave'); // не перебиваем анимацию уведомления
     },
-    setNotification(on) { el.dataset.notify = String(on); },
+    setNotification(on) { el.dataset.notify = String(on); if (on) renderer?.play('notify'); },
     openDialog(opts) { dialog?.open(opts); },
     closeDialog() { dialog?.close(); },
     show() { el.dataset.hidden = 'false'; },

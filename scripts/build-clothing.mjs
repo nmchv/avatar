@@ -1,5 +1,5 @@
 /**
- * Одежда clothing_01 (tech-куртка) и clothing_02 (худи) под тело base_01.
+ * Одежда под тело base_01: clothing_01 (tech-куртка), clothing_02 (худи) и пак из models/clothing-pack.mjs.
  *
  * Запуск: npm run models:body (сначала тело, затем одежда).
  *
@@ -15,6 +15,7 @@ import {
   BONES, smooth, lerp, G, smin, section, capped, cone, torsoSDF, legSDF, footSDF, armSDF, toArm,
   polygonize, neighbours, relax, project, gradient, compact,
 } from './build-body.mjs';
+import { createPack } from './models/clothing-pack.mjs';
 
 const MODELS = fileURLToPath(new URL('../public/models/', import.meta.url));
 const VOXEL = 0.0034;
@@ -146,8 +147,11 @@ function keep(m, fn) {
   m.idx = out;
 }
 
+const rawCache = new WeakMap(); // полигонизация — самый долгий шаг: не повторяем её при подборе бюджета
 function shell(sdf, tris) {
-  const raw = polygonize(sdf, VOXEL);
+  if (!rawCache.has(sdf)) rawCache.set(sdf, polygonize(sdf, VOXEL));
+  const cached = rawCache.get(sdf);
+  const raw = { ...cached, pos: cached.pos.slice(), idx: cached.idx.slice() };
   const nb = neighbours(raw.pos.length / 3, raw.idx);
   for (let it = 0; it < 4; it++) { relax(raw.pos, nb, 0.5); relax(raw.pos, nb, -0.52); }
   project(raw.pos, sdf);
@@ -216,6 +220,65 @@ function garments(style) {
   return parts;
 }
 
+// ---------- пак clothing_03+ ----------
+const PACK = createPack({ lerp, smooth, smin, section, capped, cone, torsoSDF, legSDF, topSDF, pantsSDF, bootsSDF, armLength, isSleeve });
+
+/** Делит длинные рёбра внутри зоны (без разрывов сетки) и возвращает новые вершины на поверхность. */
+function refine(m, sdf, zone, maxEdge = 0.011) {
+  const P = (i) => [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]];
+  for (let pass = 0; pass < 4; pass++) {
+    const mids = new Map();
+    const mid = (a, b) => {
+      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+      if (!mids.has(key)) {
+        const p = P(a), q = P(b), c = p.map((v, k) => (v + q[k]) / 2);
+        const long = Math.hypot(...p.map((v, k) => v - q[k])) > maxEdge && zone(...c);
+        if (long) { mids.set(key, m.pos.length / 3); m.pos.push(...c); } else mids.set(key, -1);
+      }
+      return mids.get(key);
+    };
+    const out = [];
+    let changed = false;
+    for (let i = 0; i < m.idx.length; i += 3) {
+      let v = m.idx.slice(i, i + 3);
+      let e = [mid(v[0], v[1]), mid(v[1], v[2]), mid(v[2], v[0])];
+      const n = e.filter((x) => x >= 0).length;
+      if (!n) { out.push(...v); continue; }
+      changed = true;
+      if (n === 3) { out.push(v[0], e[0], e[2], e[0], v[1], e[1], e[2], e[1], v[2], e[0], e[1], e[2]); continue; }
+      // поворачиваем треугольник так, чтобы первое ребро было разделено, а третье (при двух) — тоже
+      const turn = n === 1 ? e.findIndex((x) => x >= 0) : (e.findIndex((x) => x < 0) + 1) % 3;
+      v = [0, 1, 2].map((k) => v[(k + turn) % 3]);
+      e = [0, 1, 2].map((k) => e[(k + turn) % 3]);
+      if (n === 1) out.push(v[0], e[0], v[2], e[0], v[1], v[2]);
+      else out.push(e[0], v[1], e[1], v[0], e[0], e[1], v[0], e[1], v[2]);
+    }
+    m.idx = out;
+    if (!changed) break;
+  }
+  project(m.pos, sdf);
+}
+
+/** Полигонизует кусок, ровно обрезает края и разрезает по линиям рисунка. */
+function cutPart({ sdf, tris, edges, paint, material, zone }, scale) {
+  const mesh = shell(sdf, Math.round(tris * scale));
+  if (zone) refine(mesh, sdf, zone);
+  for (const e of edges) split(mesh, e.level, e.where);
+  keep(mesh, (x, y, z) => !edges.some((e) => (!e.where || e.where(x, y, z)) && e.drop(e.level(x, y, z))));
+  for (const p of paint) for (const cut of p.cuts) split(mesh, cut, p.where);
+  // более поздние слои рисунка перекрывают ранние
+  return { sdf, mesh, material: (x, y, z) => paint.reduce((name, p) => p.test(x, y, z) ?? name, material) };
+}
+const countTris = (parts) => parts.reduce((sum, p) => sum + p.mesh.idx.length / 3, 0);
+function packGarments(style, limit = 7950) {
+  const specs = style.parts();
+  for (let scale = 1; scale > 0.4; scale -= 0.05) { // укладываемся в бюджет треугольников
+    const parts = specs.map((p) => cutPart(p, scale));
+    if (countTris(parts) <= limit) return parts;
+  }
+  throw new Error(`Не укладывается в бюджет: ${style.label}`);
+}
+
 // ---------- веса с поверхности тела ----------
 async function bodySource() {
   const doc = await new NodeIO().read(MODELS + 'base/base_01.glb');
@@ -256,7 +319,7 @@ async function build(id, style, source) {
 
   const lists = {};
   let total = 0;
-  for (const part of garments(style)) {
+  for (const part of style.parts ? packGarments(style) : garments(style)) {
     const { mesh: m } = part;
     const count = m.pos.length / 3;
     const normals = [];
@@ -308,4 +371,5 @@ async function build(id, style, source) {
 
 await MeshoptSimplifier.ready;
 const source = await bodySource();
-for (const [id, style] of Object.entries(STYLES)) await build(id, style, source);
+const only = process.argv.slice(2); // например: node scripts/build-clothing.mjs clothing_03
+for (const [id, style] of Object.entries({ ...STYLES, ...PACK })) if (!only.length || only.includes(id)) await build(id, style, source);
