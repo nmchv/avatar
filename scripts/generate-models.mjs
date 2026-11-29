@@ -28,14 +28,15 @@ import { buildTexturedEyes, eyeThumb } from './models/eye-textured.mjs';
 import { triCount } from './lib/kit.mjs';
 import { buildEyes } from './models/eyes.mjs';
 import { buildEars } from './models/ears.mjs';
-import { buildTeeth } from './models/teeth.mjs';
+import { EAR_VARIANTS } from './models/head.mjs';
+import { buildTeeth, TEETH_VARIANTS } from './models/teeth.mjs';
 import { LIPS, buildLips } from './models/lips.mjs';
 import { buildHair } from './models/hair.mjs';
 
 export const JOBS = () => [
   ['eyes/eyes_01.glb', buildEyes(1)], ['eyes/eyes_02.glb', buildEyes(2)],
-  ['ears/ears_01.glb', buildEars(1)], ['ears/ears_02.glb', buildEars(2)],
-  ['teeth/teeth_01.glb', buildTeeth(1)], ['teeth/teeth_02.glb', buildTeeth(2)],
+  ...EAR_VARIANTS.map((v) => [`ears/ears_0${v}.glb`, buildEars(v)]),
+  ...TEETH_VARIANTS.map((v) => [`teeth/teeth_0${v}.glb`, buildTeeth(v)]),
   ['hair/hair_01.glb', buildHair(1)], ['hair/hair_02.glb', buildHair(2)], ['hair/hair_03.glb', buildHair(3)],
 ];
 

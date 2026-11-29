@@ -159,7 +159,12 @@ export const ASSETS: Record<Category, CategoryDef> = {
     category: 'ears', label: 'Уши', slot: 'slot_ears',
     options: [
       { id: 'ears_01', label: 'Обычные', file: 'ears/ears_01.glb' },
+      { id: 'ears_03', label: 'Оттопыренные', file: 'ears/ears_03.glb' },
+      { id: 'ears_04', label: 'Крупные', file: 'ears/ears_04.glb' },
       { id: 'ears_02', label: 'Острые', file: 'ears/ears_02.glb' },
+      { id: 'ears_05', label: 'Эльфийские', file: 'ears/ears_05.glb' },
+      { id: 'ears_06', label: 'Гоблинские', file: 'ears/ears_06.glb' },
+      { id: 'ears_07', label: 'Киберуши', file: 'ears/ears_07.glb' },
     ],
   },
   lips: {
@@ -181,7 +186,12 @@ export const ASSETS: Record<Category, CategoryDef> = {
     category: 'teeth', label: 'Зубы', slot: 'slot_teeth',
     options: [
       { id: 'teeth_01', label: 'Обычные', file: 'teeth/teeth_01.glb' },
+      { id: 'teeth_03', label: 'Крупные резцы', file: 'teeth/teeth_03.glb' },
+      { id: 'teeth_04', label: 'Ровный ряд', file: 'teeth/teeth_04.glb' },
       { id: 'teeth_02', label: 'Клыки', file: 'teeth/teeth_02.glb' },
+      { id: 'teeth_05', label: 'Золотые', file: 'teeth/teeth_05.glb' },
+      { id: 'teeth_06', label: 'Акульи', file: 'teeth/teeth_06.glb' },
+      { id: 'teeth_07', label: 'Неоновые клыки', file: 'teeth/teeth_07.glb' },
     ],
   },
   clothing: {

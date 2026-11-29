@@ -397,6 +397,34 @@ function pointed(p) {
   return [p[0] + Math.sign(p[0]) * 0.10 * w, p[1] + 0.40 * w * w + 0.05 * w, p[2] - 0.27 * w * w];
 }
 
+/** Насколько точка выступает над черепом (0 у основания уха, 1 у внешнего края). */
+const sticking = (p) => smooth(0.935, 1.035, Math.abs(p[0]));
+const out = (p, d) => p[0] + Math.sign(p[0]) * d;
+
+/** Оттопыренные: задний край раковины отходит от головы. */
+function protruding(p) {
+  const w = sticking(p) * (1 - smooth(0.10, 0.34, p[2]));
+  return [out(p, 0.13 * w), p[1], p[2] + 0.05 * w];
+}
+/** Крупные: раковина увеличена относительно своего центра. */
+function large(p) {
+  const w = sticking(p);
+  return [out(p, 0.08 * w), p[1] + 0.62 * (p[1] + 0.43) * w, p[2] + 0.52 * (p[2] - 0.13) * w];
+}
+/** Длинные эльфийские: острый кончик заметно длиннее, чем у pointed. */
+function elven(p) {
+  const w = sticking(p) * smooth(-0.40, -0.17, p[1]) * (0.35 + 0.65 * Math.exp(-(((p[2] - 0.10) / 0.17) ** 2)));
+  return [out(p, 0.18 * w * w), p[1] + 0.68 * w * w + 0.06 * w, p[2] - 0.50 * w * w];
+}
+/** Гоблинские: кончик вытянут в сторону. */
+function goblin(p) {
+  const w = sticking(p) * Math.exp(-(((p[1] + 0.32) / 0.17) ** 2)) * (1 - smooth(0.12, 0.38, p[2]));
+  return [out(p, 0.46 * w * w + 0.05 * w), p[1] + 0.16 * w * w, p[2] - 0.20 * w * w];
+}
+/** Форма сетки уха по номеру варианта ears_0N; без записи — исходная раковина. */
+const EAR_SHAPES = { 2: pointed, 3: protruding, 4: large, 5: elven, 6: goblin };
+export const EAR_VARIANTS = [1, 2, 3, 4, 5, 6, 7];
+
 // ---------- сборка ----------
 function indexed(V, N, T) {
   const map = new Map(), pos = [], nor = [], idx = [];
@@ -437,15 +465,16 @@ export function headData() {
     (isEar(c) ? ears : rest).push(t);
   }
 
-  // уши: обычные и острые (общая граница — без шва)
+  // уши: разные формы с общей границей — без шва
   const earSet = {};
-  for (const variant of [1, 2]) {
+  const border = new Set(rest.flat());
+  for (const variant of EAR_VARIANTS) {
     let VV = V, NN = N;
-    if (variant === 2) {
+    const shape = EAR_SHAPES[variant];
+    if (shape) {
       VV = V.slice();
-      for (const i of new Set(ears.flat())) VV[i] = pointed(V[i]);
+      for (const i of new Set(ears.flat())) if (variant === 2 || !border.has(i)) VV[i] = shape(V[i]); // 2 — как было раньше
       NN = normals(VV, [...rest, ...ears]);
-      const border = new Set(rest.flat());
       for (const i of border) NN[i] = N[i];
     }
     earSet[variant] = {

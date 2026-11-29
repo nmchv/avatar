@@ -12,7 +12,8 @@ import { buildPackHair } from './models/hair-pack.mjs';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildEyes } from './models/eyes.mjs';
 import { buildEars } from './models/ears.mjs';
-import { buildTeeth } from './models/teeth.mjs';
+import { EAR_VARIANTS } from './models/head.mjs';
+import { buildTeeth, TEETH_VARIANTS } from './models/teeth.mjs';
 import { LIPS, buildLips } from './models/lips.mjs';
 import { buildHair } from './models/hair.mjs';
 
@@ -39,12 +40,20 @@ ok(['slot_hair', 'slot_eyes', 'slot_ears', 'slot_lips', 'slot_teeth'].every((n) 
 const budget = (name, obj, max) => { const t = triCount(obj); ok(t <= max, `${name}: ${t} > ${max}`); console.log(`  ${name.padEnd(14)} ${String(t).padStart(6)} / ${max}`); };
 console.log('Бюджеты треугольников');
 budget('base_01', base, 45000);
-for (const v of [1, 2]) { budget(`eyes_0${v}`, buildEyes(v), 3500); budget(`ears_0${v}`, buildEars(v), 7000); budget(`teeth_0${v}`, buildTeeth(v), 3000); }
+for (const v of [1, 2]) budget(`eyes_0${v}`, buildEyes(v), 3500);
+for (const v of EAR_VARIANTS) {
+  const r = buildEars(v); budget(`ears_0${v}`, r, 7000);
+  ok(r.getObjectByName('ear_L') && r.getObjectByName('ear_R'), `ears_0${v}: нужны ear_L/ear_R`);
+  ok(existsSync(resolve(MODELS_ROOT, `ears/ears_0${v}.glb`)), `нет файла ears_0${v}.glb (npm run models)`);
+}
+for (const v of TEETH_VARIANTS) {
+  budget(`teeth_0${v}`, buildTeeth(v), 3000);
+  ok(existsSync(resolve(MODELS_ROOT, `teeth/teeth_0${v}.glb`)), `нет файла teeth_0${v}.glb (npm run models)`);
+}
 for (const v of [1, 2, 3]) budget(`hair_0${v}`, buildHair(v), 3000);
 for (const v of [1, 2]) {
   const e = buildEyes(v);
   ok(e.getObjectByName('eye_L') && e.getObjectByName('eye_R'), `eyes_0${v}: нужны eye_L/eye_R`);
-  const r = buildEars(v); ok(r.getObjectByName('ear_L') && r.getObjectByName('ear_R'), `ears_0${v}: нужны ear_L/ear_R`);
 }
 
 // ---- текстурные глаза ----
@@ -94,7 +103,7 @@ for (const d of LIPS) {
   const surf = lips.getObjectByName('lips_surface');
   surf.material.side = THREE.DoubleSide; lips.updateMatrixWorld(true);
   const ray = new THREE.Raycaster(), q = new THREE.Vector3();
-  for (const v of [1, 2]) { // каждый зуб должен хотя бы частично выступать перед губами
+  for (const v of TEETH_VARIANTS) { // каждый зуб должен хотя бы частично выступать перед губами
     const teeth = buildTeeth(v); teeth.position.z = lift; teeth.updateMatrixWorld(true);
     teeth.traverse((m) => {
       if (!m.isMesh) return;
