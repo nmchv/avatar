@@ -38,7 +38,11 @@ src/pages/       index.astro — демо
 { "version": 1, "body": "base_01", "skin": "skin_02", "hair": "hair_03",
   "eyes": "eyes_01", "ears": "ears_02", "lips": "lips_01", "teeth": "teeth_02", "clothing": "clothing_01" }
 ```
-Хранится в `localStorage["nmchv.avatar.config"]`; неизвестные id при чтении заменяются значениями по умолчанию.
+Формат хранится в `profiles.avatar_config` центральной БД Supabase для вошедшего пользователя; неизвестные id при чтении заменяются значениями по умолчанию. LocalStorage остаётся резервом для локальной работы и виджетов без профиля.
+
+## Единый аккаунт
+
+Страница редактора требует вход через `www.login.nmchv.ru`. Право `avatar.access` назначается ролям в Control Center. Для существующей базы примените миграцию `20261205120000_profile_avatar_config.sql` из репозитория Account после миграции `0011_role_service_access.sql` из Control Center; виджеты в остальных сервисах читают конфигурацию текущего пользователя из его строки `profiles`.
 
 ## AvatarWidget
 ```ts

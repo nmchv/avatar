@@ -10,6 +10,8 @@ import AvatarDialog from '../components/AvatarDialog.astro';
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#08090b" />
+    <script is:inline src="https://www.admin.nmchv.ru/maintenance.js" data-service="avatar" data-require-auth="true"></script>
+    <script is:inline defer src="https://www.login.nmchv.ru/scripts/nmchv-sso.js?v=1"></script>
     <title>nmchv Avatar — прототип</title>
     <meta name="description" content="Универсальный 3D-аватар экосистемы nmchv: прототип с кастомизацией и плавающим виджетом." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -80,9 +82,31 @@ import AvatarDialog from '../components/AvatarDialog.astro';
       import { createAvatarViewer } from '../widget/createAvatarViewer';
       import { createCustomizer } from '../widget/createCustomizer';
       import { getRenderMode } from '../engine/capabilities';
-      import { loadConfig } from '../config/avatar-defaults';
+      import { DEFAULT_CONFIG, loadConfig, normalizeConfig, type AvatarConfig } from '../config/avatar-defaults';
       import type { AnimationName } from '../engine/AvatarAnimations';
       import type { AvatarWidgetHandle } from '../widget/createAvatarWidget';
+
+      interface SharedProfileRow { avatar_config: unknown }
+      interface QueryResult<T> { data: T | null; error: Error | null }
+      interface AvatarSupabaseClient {
+        auth: {
+          getSession(): Promise<{ data: { session: { access_token: string; user: { id: string } } | null }; error: Error | null }>;
+        };
+        from(table: string): {
+          select(columns: string): {
+            eq(column: string, value: string): {
+              maybeSingle(): Promise<QueryResult<SharedProfileRow>>;
+            };
+          };
+          update(values: { avatar_config: AvatarConfig }): {
+            eq(column: string, value: string): {
+              select(columns: string): {
+                single(): Promise<QueryResult<{ id: string }>>;
+              };
+            };
+          };
+        };
+      }
 
       const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
       const root = $('[data-avatar-viewer]');
@@ -94,7 +118,46 @@ import AvatarDialog from '../components/AvatarDialog.astro';
       const say = (t: string, ok = false) => { status.textContent = t; status.classList.toggle('ok', ok); clearTimeout(statusTimer); statusTimer = window.setTimeout(() => (status.textContent = ''), 3500); };
       const base = import.meta.env.BASE_URL;
 
-      const initial = loadConfig();
+      const saveButton = $<HTMLButtonElement>('#btn-save');
+      let supabase: AvatarSupabaseClient | null = null;
+      let profileUserId: string | null = null;
+      let profileReady = false;
+      let initial = loadConfig();
+      try {
+        const configUrl = 'https://www.login.nmchv.ru/scripts/config.js';
+        const appConfig = await import(/* @vite-ignore */ configUrl) as { SUPABASE_URL: string; SUPABASE_ANON_KEY: string };
+        const supabaseModuleUrl = 'https://esm.sh/@supabase/supabase-js@2';
+        const supabaseModule = await import(/* @vite-ignore */ supabaseModuleUrl) as {
+          createClient: (url: string, key: string, options: {
+            auth: { autoRefreshToken: boolean; persistSession: boolean; detectSessionInUrl: boolean; storageKey: string };
+          }) => AvatarSupabaseClient;
+        };
+        supabase = supabaseModule.createClient(appConfig.SUPABASE_URL, appConfig.SUPABASE_ANON_KEY, {
+          auth: {
+            autoRefreshToken: true,
+            persistSession: true,
+            detectSessionInUrl: false,
+            storageKey: 'sb-auaespbjskmbmaylnevr-auth-token',
+          },
+        });
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (sessionData.session) {
+          profileUserId = sessionData.session.user.id;
+          const { data, error } = await supabase.from('profiles')
+            .select('avatar_config').eq('id', profileUserId).maybeSingle();
+          if (error) throw error;
+          if (!data) throw new Error('Профиль пользователя не найден.');
+          initial = data.avatar_config ? normalizeConfig(data.avatar_config) : { ...DEFAULT_CONFIG };
+          profileReady = true;
+        }
+      } catch (error) {
+        console.error('[NMCHV Avatar] Не удалось загрузить общий профиль.', error);
+        say('Не удалось загрузить общий профиль. Сохранение отключено.');
+      }
+      saveButton.disabled = !profileReady;
+      if (!profileReady && !status.textContent) say('Войдите в аккаунт NMCHV, чтобы настроить аватар.');
+
       let cz: ReturnType<typeof createCustomizer>;
       const viewer = await createAvatarViewer(stage, {
         config: initial, assetsBase: base,
@@ -114,7 +177,34 @@ import AvatarDialog from '../components/AvatarDialog.astro';
       const rot = $('[data-toggle="rotate"]');
       rot.addEventListener('click', () => { const on = rot.getAttribute('aria-pressed') !== 'true'; rot.setAttribute('aria-pressed', String(on)); viewer.renderer?.setAutoRotate(on); });
 
-      $('#btn-save').addEventListener('click', () => { say(viewer.save() ? 'Конфигурация сохранена в LocalStorage' : 'Не удалось сохранить', true); widgetSync(); });
+      saveButton.addEventListener('click', async () => {
+        if (!supabase || !profileUserId || !profileReady) {
+          say('Общий профиль не загружен. Войдите в аккаунт и обновите страницу.');
+          return;
+        }
+        saveButton.disabled = true;
+        say('Сохранение…');
+        try {
+          const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+          if (sessionError) throw sessionError;
+          if (!sessionData.session || sessionData.session.user.id !== profileUserId) {
+            throw new Error('Сессия аккаунта изменилась. Обновите страницу.');
+          }
+          const { data, error } = await supabase.from('profiles')
+            .update({ avatar_config: viewer.getConfig() })
+            .eq('id', profileUserId).select('id').single();
+          if (error) throw error;
+          if (data?.id !== profileUserId) throw new Error('Профиль не обновлён.');
+          viewer.save();
+          say('Аватар сохранён в общем профиле.', true);
+          widgetSync();
+        } catch (error) {
+          console.error('[NMCHV Avatar] Не удалось сохранить общий профиль.', error);
+          say('Не удалось сохранить аватар. Проверьте подключение и доступ к профилю.');
+        } finally {
+          saveButton.disabled = false;
+        }
+      });
       $('#btn-reset').addEventListener('click', async () => { await viewer.reset(); say('Внешность сброшена', true); widgetSync(); });
 
       // режим отображения
