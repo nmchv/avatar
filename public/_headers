@@ -1,0 +1,9 @@
+/models/*
+  Access-Control-Allow-Origin: https://www.forms.nmchv.ru
+  Access-Control-Allow-Methods: GET, OPTIONS
+  Access-Control-Allow-Headers: *
+
+/embed/*
+  Access-Control-Allow-Origin: https://www.forms.nmchv.ru
+  Access-Control-Allow-Methods: GET, OPTIONS
+  Access-Control-Allow-Headers: *
